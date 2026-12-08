@@ -1,0 +1,473 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Oswald;font-weight:600;src:url(../fonts/oswald-latin-600-normal.woff2)}
+@font-face{font-family:Oswald;font-weight:700;src:url(../fonts/oswald-latin-700-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:600;src:url(../fonts/barlow-latin-600-normal.woff2)}
+@font-face{font-family:Pinyon;font-weight:400;src:url(../fonts/pinyon-script-latin-400-normal.woff2)}
+html,body{margin:0;background:#000;overflow:hidden}
+svg{display:block}
+</style></head>
+<body>
+<svg id="s" width="1080" height="1920" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <filter id="cut" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+    <feMorphology in="SourceAlpha" operator="dilate" radius="5" result="d"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="n"/>
+    <feDisplacementMap in="d" in2="n" scale="8" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+    <feFlood flood-color="#f7f2e8"/><feComposite in2="rough" operator="in" result="border"/>
+    <feGaussianBlur in="rough" stdDeviation="6" result="b"/><feOffset in="b" dx="4" dy="8" result="o"/>
+    <feFlood flood-color="#000" flood-opacity=".30"/><feComposite in2="o" operator="in" result="shadow"/>
+    <feMerge><feMergeNode in="shadow"/><feMergeNode in="border"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <filter id="cutlite" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b"/><feOffset in="b" dx="0" dy="8" result="o"/>
+    <feFlood flood-color="#000" flood-opacity=".28"/><feComposite in2="o" operator="in" result="shadow"/>
+    <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <filter id="ballsh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="2" dy="3" stdDeviation="2" flood-opacity=".45"/></filter>
+  <filter id="dof" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
+  <radialGradient id="bshade" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#000" stop-opacity=".15"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient>
+</defs>
+<g id="stage"></g>
+<image id="grain" x="0" y="0" width="1080" height="1920" opacity=".11" style="mix-blend-mode:multiply" preserveAspectRatio="none"/>
+<text font-family="Oswald" font-weight="600" x="-999" y="-999">a</text>
+<text font-family="Oswald" font-weight="700" x="-999" y="-999">a</text>
+<text font-family="Barlow" font-weight="600" x="-999" y="-999">a</text>
+<text font-family="Pinyon" x="-999" y="-999">a</text>
+</svg>
+<script>
+// ---------- core ----------
+const C={ground:'#e6e6e3',ink:'#151413',red:'#c8261b',blue:'#1f4596',cream:'#f7f2e8',muted:'#5a554d',
+  brass:'#e0b864',amber:'#e09a2b',wall:'#3a332e',wood:'#9a6236',woodDk:'#5a341c',floor:'#2e2925'};
+const SKIN=['#f1c9a5','#d9a27c','#b97a56','#8d5a3b','#5e3a26'];
+const TOPS=['#2f5d8a','#7a2e2e','#3d6b4a','#6b5a8a','#c27c2e','#4a4a4a','#2c6e6a','#8a6d3b'];
+const HAIR=['#1e1611','#3b2414','#6b4423','#b08a4e','#2a2a2a','#8c8c8c'];
+const PANTS=['#2b3445','#3a3a3a','#4a3b2c','#1f2a3a'];
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const lerp=(a,b,k)=>a+(b-a)*k;
+const eOut=k=>1-Math.pow(1-k,3);
+const eInOut=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const eBack=k=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(k-1,3)+c1*Math.pow(k-1,2)};
+const prog=(u,a,d)=>clamp((u-a)/d);
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const pick=(r,a)=>a[Math.floor(r()*a.length)];
+const hash=s=>{let h=7;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return h};
+const F='filter="url(#cut)"', FL='filter="url(#cutlite)"';
+const MK='fill="none" stroke="#c8261b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"';
+const mctx=document.createElement('canvas').getContext('2d');
+const tw=(t,f)=>{mctx.font=f;return mctx.measureText(t).width};
+const f1=n=>n.toFixed(1);
+
+function tornRect(x,y,w,h,seed,j=5,step=24){const r=rng(seed);const p=[];
+  for(let i=0;i<w;i+=step)p.push([x+i,y+(r()-.5)*j*2]);
+  for(let i=0;i<h;i+=step)p.push([x+w+(r()-.5)*j*2,y+i]);
+  for(let i=0;i<w;i+=step)p.push([x+w-i,y+h+(r()-.5)*j*2]);
+  for(let i=0;i<h;i+=step)p.push([x+(r()-.5)*j*2,y+h-i]);
+  return 'M'+p.map(q=>f1(q[0])+' '+f1(q[1])).join('L')+'Z'}
+
+// camera layer with parallax
+function layer(p,cam,inner){const s=1+cam.z*p;return `<g transform="translate(${f1(540+cam.x*p)} ${f1(960+cam.y*p)}) scale(${s.toFixed(4)}) translate(-540 -960)">${inner}</g>`}
+function toScreen(p,cam,x,y){const s=1+cam.z*p;return [540+cam.x*p+(x-540)*s,960+cam.y*p+(y-960)*s]}
+
+// ---------- marker notes ----------
+function draw(d,k){return k<=0?'':`<path d="${d}" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="${(1-k).toFixed(4)}" ${MK}/>`}
+function underline(x0,x1,y,k,seed){const r=rng(seed);let d=`M${x0} ${y+3}`;const n=6;for(let i=1;i<=n;i++){const x=lerp(x0,x1,i/n);d+=` Q${f1(x-(x1-x0)/n/2)} ${f1(y+(r()-.5)*10)} ${f1(x)} ${f1(y+(r()-.5)*6)}`}return draw(d,k)}
+function scribble(cx,cy,rx,ry,k,seed,op=1){if(k<=0||op<=0)return'';const r=rng(seed);const pts=[];const n=60;for(let i=0;i<=n;i++){const a=-2.3+i/n*Math.PI*2*1.13;const w=1+(r()-.5)*.03+i/n*.07;pts.push(f1(cx+Math.cos(a)*rx*w)+' '+f1(cy+Math.sin(a)*ry*w))}return `<g opacity="${op}">${draw('M'+pts.join('L'),k)}</g>`}
+function arrow(sx,sy,ex,ey,k,bend=.22,op=1){if(k<=0||op<=0)return'';const mx=(sx+ex)/2,my=(sy+ey)/2,dx=ex-sx,dy=ey-sy;const cx=mx-dy*bend,cy=my+dx*bend;
+  let s=draw(`M${f1(sx)} ${f1(sy)} Q${f1(cx)} ${f1(cy)} ${f1(ex)} ${f1(ey)}`,k);
+  if(k>=1){const ang=Math.atan2(ey-cy,ex-cx);for(const g of [-1,1]){const a=ang+Math.PI+g*.5;s+=`<path d="M${f1(ex)} ${f1(ey)} L${f1(ex+Math.cos(a)*30)} ${f1(ey+Math.sin(a)*30)}" ${MK}/>`}}
+  return `<g opacity="${op}">${s}</g>`}
+// torn cream tag; returns {svg,box}
+function tag(lines,x,y,u,o={}){const size=o.size||46,pad=24,lh=size*1.16;
+  const w=Math.max(...lines.map(s=>tw(s,`600 ${size}px Oswald`)))+pad*2,h=lines.length*lh+pad*1.1;
+  if(o.align==='right')x-=w;
+  const box={x,y,w,h};const a=clamp(u/.35);if(a<=0)return{svg:'',box};
+  let op=clamp(a*3);if(o.out!=null&&o.out>0)op*=lerp(1,o.dim||0,clamp(o.out/.35));
+  if(op<=0.001)return{svg:'',box};
+  const s=lerp(.55,1,eBack(a)),cx=x+w/2,cy=y+h/2;
+  let t='';lines.forEach((ln,i)=>{t+=`<text x="${f1(x+pad)}" y="${f1(y+pad*.55+lh*(i+1)-size*.2)}" font-family="Oswald" font-weight="600" font-size="${size}" fill="${C.ink}" letter-spacing=".5">${ln}</text>`});
+  return{box,svg:`<g opacity="${op.toFixed(3)}" transform="translate(${f1(cx)} ${f1(cy)}) rotate(${o.rot||-1.5}) scale(${s.toFixed(4)}) translate(${f1(-cx)} ${f1(-cy)})"><g ${F}><path d="${tornRect(x,y,w,h,hash(lines.join()),4,22)}" fill="${C.cream}"/></g>${t}</g>`}}
+function headline(lines,u,t0,size,y0,color=C.ink){let s='';lines.forEach((ln,i)=>{const k=prog(u,t0+i*.18,.28);if(k<=0)return;const sc=lerp(1.45,1,eOut(k)),y=y0+i*size*1.02;
+  s+=`<text x="60" y="${y}" transform="translate(60 ${y}) scale(${sc.toFixed(4)}) translate(-60 ${-y})" opacity="${clamp(k*2)}" font-family="Oswald" font-weight="700" font-size="${size}" fill="${color}">${ln}</text>`});return s}
+function header(){return `<text x="60" y="196" font-family="Pinyon" font-size="84" fill="${C.ink}">Mr. J's</text>
+<text x="1020" y="150" text-anchor="end" font-family="Barlow" font-weight="600" font-size="22" letter-spacing="5" fill="${C.muted}">2859 COOLIDGE HWY</text>
+<text x="1020" y="184" text-anchor="end" font-family="Barlow" font-weight="600" font-size="22" letter-spacing="5" fill="${C.muted}">BERKLEY, MI · 21+</text>`}
+
+// ---------- TV screens (generic, no team or league marks) ----------
+function dots(x,y,w,h,t,cA,cB,seed,n=5,r=.05,box=[.12,.15,.76,.65]){const R=rng(seed);let s='';for(let i=0;i<n*2;i++){const bx=x+w*(box[0]+box[2]*R()),by=y+h*(box[1]+box[3]*R()),ph=R()*6.28,sp=.6+R()*.9;
+  s+=`<circle cx="${f1(bx+Math.sin(t*sp+ph)*w*.06)}" cy="${f1(by+Math.cos(t*sp*.8+ph)*h*.05)}" r="${f1(h*r)}" fill="${i<n?cA:cB}" stroke="#fff" stroke-width="${f1(h*.01)}"/>`}return s}
+function rink(x,y,w,h,t,seed){const lw=w*.012;return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#eef4f8"/>
+<rect x="${f1(x+w/2-lw/2)}" y="${y}" width="${f1(lw)}" height="${h}" fill="#c8322a"/>
+<rect x="${f1(x+w*.33)}" y="${y}" width="${f1(lw)}" height="${h}" fill="#2b54a6"/><rect x="${f1(x+w*.67)}" y="${y}" width="${f1(lw)}" height="${h}" fill="#2b54a6"/>
+<circle cx="${f1(x+w/2)}" cy="${f1(y+h/2)}" r="${f1(h*.17)}" fill="none" stroke="#2b54a6" stroke-width="${f1(w*.005)}"/>
+${[[.15,.3],[.15,.7],[.85,.3],[.85,.7]].map(p=>`<circle cx="${f1(x+w*p[0])}" cy="${f1(y+h*p[1])}" r="${f1(h*.11)}" fill="none" stroke="#c8322a" stroke-width="${f1(w*.004)}"/>`).join('')}
+<rect x="${f1(x+w*.04)}" y="${f1(y+h*.38)}" width="${f1(w*.02)}" height="${f1(h*.24)}" fill="#c8322a" opacity=".6"/><rect x="${f1(x+w*.94)}" y="${f1(y+h*.38)}" width="${f1(w*.02)}" height="${f1(h*.24)}" fill="#c8322a" opacity=".6"/>
+${dots(x,y,w,h,t,'#b8322a','#1f3f7a',seed,5,.045)}
+<circle cx="${f1(x+w*(.5+.3*Math.sin(t*1.3+seed)))}" cy="${f1(y+h*(.5+.22*Math.sin(t*2.1)))}" r="${f1(h*.02)}" fill="#111"/>`}
+function court(x,y,w,h,t,seed,college){const fl=college?'#e4bd7e':'#d39a5a',pt=college?'#3f6db3':'#8e2b22',lw=f1(w*.005);let pl='';for(let i=1;i<10;i++)pl+=`<rect x="${x}" y="${f1(y+h*i/10)}" width="${w}" height="1.5" fill="#000" opacity=".06"/>`;
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fl}"/>${pl}
+<rect x="${f1(x+w*.03)}" y="${f1(y+h*.06)}" width="${f1(w*.94)}" height="${f1(h*.88)}" fill="none" stroke="#fff" stroke-width="${lw}"/>
+<rect x="${f1(x+w/2-1)}" y="${f1(y+h*.06)}" width="2.5" height="${f1(h*.88)}" fill="#fff"/>
+<circle cx="${f1(x+w/2)}" cy="${f1(y+h/2)}" r="${f1(h*.15)}" fill="${pt}" fill-opacity=".5" stroke="#fff" stroke-width="${lw}"/>
+<rect x="${f1(x+w*.03)}" y="${f1(y+h*.34)}" width="${f1(w*.17)}" height="${f1(h*.32)}" fill="${pt}" stroke="#fff" stroke-width="${lw}"/>
+<rect x="${f1(x+w*.8)}" y="${f1(y+h*.34)}" width="${f1(w*.17)}" height="${f1(h*.32)}" fill="${pt}" stroke="#fff" stroke-width="${lw}"/>
+<path d="M${f1(x+w*.03)} ${f1(y+h*.1)} Q${f1(x+w*.42)} ${f1(y+h/2)} ${f1(x+w*.03)} ${f1(y+h*.9)}" fill="none" stroke="#fff" stroke-width="${lw}"/>
+<path d="M${f1(x+w*.97)} ${f1(y+h*.1)} Q${f1(x+w*.58)} ${f1(y+h/2)} ${f1(x+w*.97)} ${f1(y+h*.9)}" fill="none" stroke="#fff" stroke-width="${lw}"/>
+${dots(x,y,w,h,t,college?'#f2f2f2':'#f2f2f2',college?'#1d1d1d':'#2d4f7a',seed,5,.042)}
+<circle cx="${f1(x+w*(.5+.28*Math.sin(t*.9+seed)))}" cy="${f1(y+h*(.45+.12*Math.abs(Math.sin(t*6))))}" r="${f1(h*.026)}" fill="#e06a1b" stroke="#000" stroke-width="1"/>`}
+function field(x,y,w,h,t,td){let s=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#3c8d3f"/>`;for(let i=0;i<12;i+=2)s+=`<rect x="${f1(x+w*i/12)}" y="${y}" width="${f1(w/12)}" height="${h}" fill="#357f38"/>`;
+  s+=`<rect x="${x}" y="${y}" width="${f1(w/12)}" height="${h}" fill="#2b6a2e"/><rect x="${f1(x+w*11/12)}" y="${y}" width="${f1(w/12)}" height="${h}" fill="#2b6a2e"/>`;
+  for(let i=1;i<12;i++)s+=`<rect x="${f1(x+w*i/12-1)}" y="${y}" width="2.5" height="${h}" fill="#fff" opacity=".85"/>`;
+  for(let i=1;i<60;i++){if(i%5)s+=`<rect x="${f1(x+w*i/60)}" y="${f1(y+h*.38)}" width="1.5" height="${f1(h*.03)}" fill="#fff" opacity=".7"/><rect x="${f1(x+w*i/60)}" y="${f1(y+h*.6)}" width="1.5" height="${f1(h*.03)}" fill="#fff" opacity=".7"/>`}
+  const los=x+w*(.62+.03*Math.sin(t*.4));const R=rng(11);
+  for(let i=0;i<7;i++){const py=y+h*(.22+i*.09);s+=`<circle cx="${f1(los-w*.03+Math.sin(t*3+i)*2)}" cy="${f1(py)}" r="${f1(h*.03)}" fill="#f0f0f0" stroke="#222" stroke-width="1.5"/>`;
+    s+=`<circle cx="${f1(los+w*.03+Math.sin(t*3+i+1)*2)}" cy="${f1(py+h*.02)}" r="${f1(h*.03)}" fill="#d23b2f" stroke="#fff" stroke-width="1.5"/>`}
+  s+=`<ellipse cx="${f1(los)}" cy="${f1(y+h*.5)}" rx="${f1(h*.025)}" ry="${f1(h*.016)}" fill="#6b3a1e"/>`;
+  if(td>0){const k=eBack(clamp(td/.3)),bh=h*.24,cy=y+h*.5;s+=`<g transform="translate(${f1(x+w/2)} ${f1(cy)}) scale(${k.toFixed(3)}) translate(${f1(-(x+w/2))} ${f1(-cy)})"><rect x="${x}" y="${f1(cy-bh/2)}" width="${w}" height="${f1(bh)}" fill="${C.cream}"/>
+  <text x="${f1(x+w/2)}" y="${f1(cy+bh*.3)}" text-anchor="middle" font-family="Oswald" font-weight="700" font-size="${f1(bh*.78)}" fill="${C.red}" letter-spacing="4">TOUCHDOWN</text></g>`}
+  return s}
+function scrOff(x,y,w,h){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#1c1c1e"/>`}
+function scrStatic(x,y,w,h,t){const r=rng(Math.floor(t*30)*7+3);let s=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#6a6a6a"/>`;for(let i=0;i<16;i++)s+=`<rect x="${x}" y="${f1(y+r()*h)}" width="${w}" height="${f1(2+r()*h*.07)}" fill="${r()>.5?'#e6e6e6':'#222'}" opacity=".75"/>`;return s}
+function lowerThird(x,y,w,h,txt,pos='bottom'){const fh=h*.13,size=fh*.64,bw=tw(txt,`600 ${size}px Oswald`)+fh*1.1,by=pos==='bottom'?y+h-fh-h*.06:y+h*.06,bx=x+w*.04;
+  return `<rect x="${f1(bx)}" y="${f1(by)}" width="${f1(bw)}" height="${f1(fh)}" fill="${C.cream}"/><rect x="${f1(bx)}" y="${f1(by)}" width="${f1(fh*.28)}" height="${f1(fh)}" fill="${C.red}"/>
+<text x="${f1(bx+fh*.5)}" y="${f1(by+fh*.74)}" font-family="Oswald" font-weight="600" font-size="${f1(size)}" fill="${C.ink}">${txt}</text>`}
+let clipN=0;
+function tv(x,y,w,h,screen){const b=Math.max(7,w*.025),id='c'+(clipN++);const ix=x+b,iy=y+b,iw=w-2*b,ih=h-2*b;
+  return `<rect x="${f1(x+w*.3)}" y="${f1(y-40)}" width="10" height="44" fill="#1a1a1a"/><rect x="${f1(x+w*.7-10)}" y="${f1(y-40)}" width="10" height="44" fill="#1a1a1a"/>
+<g ${F}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#111"/></g>
+<clipPath id="${id}"><rect x="${f1(ix)}" y="${f1(iy)}" width="${f1(iw)}" height="${f1(ih)}"/></clipPath>
+<g clip-path="url(#${id})">${screen(ix,iy,iw,ih)}</g>
+<path d="M${f1(ix)} ${f1(iy)} L${f1(ix+iw*.32)} ${f1(iy)} L${f1(ix)} ${f1(iy+ih*.55)}Z" fill="#fff" opacity=".07"/>`}
+
+// ---------- bar set (7 px per inch: bar top 1150, seat 1234, footrail 1366, floor 1444) ----------
+function wall(y0=560){return `<g ${FL}><rect x="-200" y="${y0}" width="1480" height="${1160-y0}" fill="${C.wall}"/></g><rect x="-200" y="${y0}" width="1480" height="10" fill="${C.brass}"/>`}
+function wallFull(y0){return `<g ${FL}><rect x="-200" y="${y0}" width="1480" height="${2200-y0}" fill="${C.wall}"/></g><rect x="-200" y="${y0}" width="1480" height="10" fill="${C.brass}"/>`}
+function backbar(){let s='';for(const sy of [985,1078]){s+=`<rect x="30" y="${sy}" width="1020" height="12" fill="${C.brass}"/>`;const R=rng(sy);let bx=50,g='';
+  while(bx<1010){const bw=26+R()*14,bh=56+R()*40,col=pick(R,['#e09a2b','#3d6b4a','#c9d6d0','#7a2e2e','#a8611c']);
+    g+=`<rect x="${f1(bx)}" y="${f1(sy-bh)}" width="${f1(bw)}" height="${f1(bh)}" rx="4" fill="${col}"/><rect x="${f1(bx+bw/2-5)}" y="${f1(sy-bh-22)}" width="10" height="24" fill="${col}"/><rect x="${f1(bx+bw/2-6)}" y="${f1(sy-bh-28)}" width="12" height="8" fill="#222"/>`;bx+=bw+10+R()*16}
+  s+=`<g ${F}>${g}</g>`}return s}
+function counter(){let p='';for(let x=-60;x<1200;x+=180)p+=`<rect x="${x}" y="1186" width="6" height="170" fill="#000" opacity=".18"/>`;
+  return `<g ${FL}><rect x="-200" y="1450" width="1480" height="700" fill="${C.floor}"/></g>
+<g ${FL}><rect x="-200" y="1174" width="1480" height="276" fill="${C.woodDk}"/></g>${p}
+<g ${F}><rect x="-200" y="1144" width="1480" height="32" rx="6" fill="${C.wood}"/></g>
+<g ${F}><rect x="-200" y="1360" width="1480" height="12" rx="6" fill="${C.brass}"/></g>`}
+function stool(x){return `<g ${F}><rect x="${x-7}" y="1240" width="14" height="196" fill="#2b2b2b"/><ellipse cx="${x}" cy="1366" rx="34" ry="7" fill="none" stroke="#2b2b2b" stroke-width="6"/><ellipse cx="${x}" cy="1440" rx="46" ry="9" fill="#2b2b2b"/><rect x="${x-58}" y="1228" width="116" height="18" rx="6" fill="#7a1712"/><ellipse cx="${x}" cy="1229" rx="58" ry="12" fill="${C.red}"/></g>`}
+function customer(x,seed,t,cheer=0){const R=rng(seed);const top=pick(R,TOPS),skin=pick(R,SKIN),hair=pick(R,HAIR),pants=pick(R,PANTS),slv=shade(top,-.18);
+  const bob=Math.sin(t*1.7+seed)*2.5-cheer*14,sh=1029+bob;
+  const legs=`<g ${F}><rect x="${x-32}" y="1236" width="24" height="128" rx="8" fill="${pants}"/><rect x="${x+8}" y="1236" width="24" height="128" rx="8" fill="${pants}"/><ellipse cx="${x-20}" cy="1366" rx="20" ry="9" fill="#1a1a1a"/><ellipse cx="${x+20}" cy="1366" rx="20" ry="9" fill="#1a1a1a"/></g>`;
+  let arms='';for(const g of [-1,1]){const shx=x+g*70,ey=lerp(1118,sh-55,cheer),ex=x+g*lerp(98,112,cheer),hx=x+g*lerp(92,96,cheer),hy=lerp(1150,sh-150,cheer);
+    arms+=`<path d="M${shx} ${f1(sh+14)} L${f1(ex)} ${f1(ey)}" stroke="${slv}" stroke-width="34" stroke-linecap="round"/>`;
+    if(cheer>.05)arms+=`<path d="M${f1(ex)} ${f1(ey)} L${f1(hx)} ${f1(hy)}" stroke="${skin}" stroke-width="24" stroke-linecap="round"/><circle cx="${f1(hx)}" cy="${f1(hy)}" r="15" fill="${skin}"/>`}
+  const torso=`<g ${F}>${cheer>.05?'':arms}<rect x="${x-62}" y="1192" width="124" height="48" rx="14" fill="${pants}"/>
+<path d="M${x-76} ${f1(sh)} Q${x-84} ${f1(sh+95)} ${x-62} 1206 L${x+62} 1206 Q${x+84} ${f1(sh+95)} ${x+76} ${f1(sh)} Q${x} ${f1(sh-16)} ${x-76} ${f1(sh)}Z" fill="${top}"/>
+${cheer>.05?arms:''}<rect x="${x-14}" y="${f1(sh-40)}" width="28" height="44" fill="${shade(skin,-.12)}"/>
+<ellipse cx="${x-39}" cy="${f1(sh-50)}" rx="8" ry="12" fill="${skin}"/><ellipse cx="${x+39}" cy="${f1(sh-50)}" rx="8" ry="12" fill="${skin}"/>
+<circle cx="${x}" cy="${f1(sh-54)}" r="40" fill="${hair}"/></g>`;
+  return legs+stool(x)+torso}
+function shade(hex,k){const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;const f=v=>Math.round(clamp(k<0?v*(1+k):v+(255-v)*k,0,255));return '#'+[f(r),f(g),f(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}
+function bartender(cx,t,pose,click=0){const sk='#b97a56';let arm='';
+  if(pose==='remote'){const jerk=Math.sin(clamp(click)*Math.PI)*8;const ex=cx-150,ey=850-jerk,hx=cx-178,hy=770-jerk*1.5;
+    arm=`<path d="M${cx-74} 925 L${ex} ${f1(ey)}" stroke="#1a1a1a" stroke-width="40" stroke-linecap="round"/><path d="M${ex} ${f1(ey)} L${hx} ${f1(hy)}" stroke="${sk}" stroke-width="28" stroke-linecap="round"/>
+<g transform="rotate(-28 ${hx} ${f1(hy)})"><rect x="${hx-11}" y="${f1(hy-48)}" width="22" height="64" rx="6" fill="#222"/>${click>0&&click<1?`<circle cx="${hx}" cy="${f1(hy-40)}" r="5" fill="#ff3b2f"/>`:''}</g><circle cx="${hx}" cy="${f1(hy)}" r="18" fill="${sk}"/>`}
+  else{const hx=cx+120+Math.sin(t*3.2)*34;arm=`<path d="M${cx+74} 925 L${cx+120} 1040" stroke="#1a1a1a" stroke-width="40" stroke-linecap="round"/><path d="M${cx+120} 1040 L${f1(hx)} 1128" stroke="${sk}" stroke-width="28" stroke-linecap="round"/><rect x="${f1(hx-30)}" y="1118" width="64" height="24" rx="6" fill="${C.red}"/>`}
+  return `<g ${F}><path d="M${cx-86} 910 Q${cx-96} 1040 ${cx-78} 1160 L${cx+78} 1160 Q${cx+96} 1040 ${cx+86} 910 Q${cx} 892 ${cx-86} 910Z" fill="#1a1a1a"/>
+<rect x="${cx-62}" y="1010" width="124" height="150" rx="8" fill="${C.cream}"/><path d="M${cx-58} 1012 L${cx-40} 914 M${cx+58} 1012 L${cx+40} 914" stroke="${C.cream}" stroke-width="9"/>
+<rect x="${cx-16}" y="862" width="32" height="50" fill="${shade(sk,-.12)}"/>
+<path d="M${cx+46} 900 L${cx+80} 906 L${cx+74} 1002 L${cx+50} 998Z" fill="${C.red}"/>
+<circle cx="${cx}" cy="842" r="46" fill="${sk}"/><path d="M${cx-47} 836 Q${cx-44} 786 ${cx} 790 Q${cx+46} 786 ${cx+47} 836 Q${cx+30} 808 ${cx} 812 Q${cx-28} 806 ${cx-47} 836Z" fill="#2b1d14"/>
+<circle cx="${cx-16}" cy="842" r="4.5" fill="#1a1a1a"/><circle cx="${cx+16}" cy="842" r="4.5" fill="#1a1a1a"/><path d="M${cx-14} 862 Q${cx} 872 ${cx+14} 862" fill="none" stroke="#5a2a1a" stroke-width="3.5" stroke-linecap="round"/>
+${arm}</g>`}
+function pizza(x,y){let p='';const R=rng(5);for(let i=0;i<9;i++){const a=R()*6.28,d=R()*.8;p+=`<ellipse cx="${f1(x+Math.cos(a)*d*56)}" cy="${f1(y+Math.sin(a)*d*9)}" rx="9" ry="3.5" fill="#a8321f"/>`}
+  return `<g ${F}><ellipse cx="${x}" cy="${y+4}" rx="82" ry="17" fill="#bfc3c7"/><ellipse cx="${x}" cy="${y}" rx="72" ry="14" fill="#d99a4e"/><ellipse cx="${x}" cy="${y-1}" rx="62" ry="11" fill="#f3cf6a"/>${p}</g>`}
+function wipe(k,label){const H2=2700,top=lerp(1990,-H2-70,eInOut(k)),cy=top+H2/2;
+  return `<g ${FL}><path d="${tornRect(-40,top,1160,H2,77,16,40)}" fill="${C.red}"/></g>
+<text x="540" y="${f1(cy+20)}" text-anchor="middle" font-family="Pinyon" font-size="170" fill="${C.cream}">Mr. J's</text>
+<text x="540" y="${f1(cy+120)}" text-anchor="middle" font-family="Barlow" font-weight="600" font-size="30" letter-spacing="9" fill="${C.cream}">${label}</text>`}
+
+// ---------- Pool Night palette (proposed): paper ground, felt green hero, brass lamp ----------
+C.ground='#ece6d9';const FELT='#2f7d4f',FELTDK='#1f5e3a',RAIL='#5a341c',LAMP='#e0b864';
+const NEW={top:'#2f5a45',pants:'#2b3445',hair:'#3b2414',beanie:'#e0a32b',skin:'#d9a27c'};
+const REG={top:'#9b2f2a',pants:'#3a3a3a',hair:'#a8a8a8',skin:'#f1c9a5'};
+const STR={top:'#2f5d8a',pants:'#1f2a3a',hair:'#1e1611',hood:true,skin:'#8d5a3b'};
+const EXTRA=[{top:'#6b5a8a',pants:'#3a3a3a',hair:'#1e1611',skin:'#5e3a26'},{top:'#c27c2e',pants:'#2b3445',hair:'#b08a4e',skin:'#f1c9a5'},{top:'#4a4a4a',pants:'#4a3b2c',hair:'#6b4423',skin:'#b97a56'},{top:'#2c6e6a',pants:'#1f2a3a',hair:'#2a2a2a',skin:'#d9a27c'}];
+function wipe(k,label){const H2=2700,top=lerp(1990,-H2-70,eInOut(k)),cy=top+H2/2;
+  return `<g ${FL}><path d="${tornRect(-40,top,1160,H2,77,16,40)}" fill="${FELTDK}"/></g>
+<text x="540" y="${f1(cy+20)}" text-anchor="middle" font-family="Pinyon" font-size="170" fill="${LAMP}">Mr. J's</text>
+<text x="540" y="${f1(cy+120)}" text-anchor="middle" font-family="Barlow" font-weight="600" font-size="30" letter-spacing="9" fill="${C.cream}">${label}</text>`}
+const AUDIO=[];function cue(t,type){AUDIO.push([+t.toFixed(3),type])}
+
+// ---------- standing person, back view, no face (local: feet at 0, head top ~ -330) ----------
+function stand(x,feet,s,o,t=0){const sk=o.skin||'#d9a27c',slv=shade(o.top,-.18);let wave=o.wave||0,up=o.armsUp||0;
+  const bob=up*-10;let arms='';
+  // left arm (down, or up when cheering)
+  const lA=up>0?[[-60,-245],[-96,-310+0*up],[-88,-385]]:[[-60,-245],[-74,-195],[-72,-150]];
+  const L=up>0?lA.map((p,i)=>i?[lerp([-74,-195,-72,-150][0],p[0],up),p[1]]:p):lA;
+  const la=up>0?[[-60,-245],[lerp(-74,-100,up),lerp(-195,-305,up)],[lerp(-72,-92,up),lerp(-150,-390,up)]]:lA;
+  arms+=`<path d="M${la[0][0]} ${la[0][1]} L${f1(la[1][0])} ${f1(la[1][1])} L${f1(la[2][0])} ${f1(la[2][1])}" fill="none" stroke="${slv}" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${f1(la[2][0])}" cy="${f1(la[2][1])}" r="13" fill="${sk}"/>`;
+  // right arm: wave, up, or down
+  let ra;if(wave>0){const sw=Math.sin(t*9)*22*wave;ra=[[60,-245],[lerp(74,104,wave),lerp(-195,-300,wave)],[lerp(72,108,wave)+sw,lerp(-150,-385,wave)]]}
+  else if(up>0)ra=[[60,-245],[lerp(74,100,up),lerp(-195,-305,up)],[lerp(72,92,up),lerp(-150,-390,up)]];
+  else ra=[[60,-245],[74,-195],[72,-150]];
+  arms+=`<path d="M${ra[0][0]} ${ra[0][1]} L${f1(ra[1][0])} ${f1(ra[1][1])} L${f1(ra[2][0])} ${f1(ra[2][1])}" fill="none" stroke="${slv}" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${f1(ra[2][0])}" cy="${f1(ra[2][1])}" r="13" fill="${sk}"/>`;
+  const cueStick=o.cue?`<path d="M-100 -6 L-92 -400" stroke="#3b2416" stroke-width="9" stroke-linecap="round"/><path d="M-96 -200 L-92 -400" stroke="#e8d3a8" stroke-width="6" stroke-linecap="round"/>`:'';
+  let head=`<circle cx="0" cy="-292" r="37" fill="${o.hair}"/>`;
+  if(o.beanie)head+=`<path d="M-39 -292 Q-38 -338 0 -340 Q38 -338 39 -292 Z" fill="${o.beanie}"/><rect x="-40" y="-300" width="80" height="16" rx="6" fill="${shade(o.beanie,-.2)}"/><circle cx="0" cy="-342" r="9" fill="${o.beanie}"/>`;
+  if(o.hood)head=`<path d="M-48 -250 Q-52 -330 0 -336 Q52 -330 48 -250Z" fill="${shade(o.top,-.12)}"/><circle cx="0" cy="-292" r="33" fill="${o.hair}"/><path d="M-40 -252 Q0 -236 40 -252" stroke="${shade(o.top,-.25)}" stroke-width="10" fill="none"/>`;
+  return `<g transform="translate(${f1(x)} ${f1(feet+bob)}) scale(${s})"><g ${F}>
+<rect x="-30" y="-150" width="25" height="148" rx="9" fill="${o.pants}"/><rect x="5" y="-150" width="25" height="148" rx="9" fill="${o.pants}"/>
+<ellipse cx="-18" cy="0" rx="22" ry="9" fill="#1a1a1a"/><ellipse cx="18" cy="0" rx="22" ry="9" fill="#1a1a1a"/>
+${cueStick}<path d="M-64 -255 Q-70 -200 -54 -138 L54 -138 Q70 -200 64 -255 Q0 -270 -64 -255Z" fill="${o.top}"/>
+<rect x="-12" y="-272" width="24" height="24" fill="${shade(sk,-.12)}"/>${arms}${head}</g></g>`}
+
+// ---------- side-view room: wall, clock, TVs, pool table, lamp ----------
+function clock(cx,cy,h,m){const ha=(h%12+m/60)/12*6.283-1.5708,ma=m/60*6.283-1.5708;
+  return `<g ${F}><circle cx="${cx}" cy="${cy}" r="48" fill="${C.cream}"/></g><circle cx="${cx}" cy="${cy}" r="42" fill="none" stroke="#1a1a1a" stroke-width="3"/>
+${[...Array(12).keys()].map(i=>{const a=i/12*6.283;return `<rect x="${f1(cx+Math.cos(a)*36-2)}" y="${f1(cy+Math.sin(a)*36-2)}" width="4" height="4" fill="#1a1a1a"/>`}).join('')}
+<path d="M${cx} ${cy} L${f1(cx+Math.cos(ha)*22)} ${f1(cy+Math.sin(ha)*22)}" stroke="#1a1a1a" stroke-width="6" stroke-linecap="round"/>
+<path d="M${cx} ${cy} L${f1(cx+Math.cos(ma)*34)} ${f1(cy+Math.sin(ma)*34)}" stroke="${C.red}" stroke-width="4" stroke-linecap="round"/>`}
+function roomWall(u){return `<g ${FL}><rect x="-200" y="600" width="1480" height="740" fill="${C.wall}"/></g><rect x="-200" y="600" width="1480" height="10" fill="${C.brass}"/>
+<g ${FL}><rect x="-200" y="1330" width="1480" height="800" fill="${C.floor}"/></g>
+${tv(100,650,270,148,(x,y,w,h)=>court(x,y,w,h,u,4,false))}${tv(710,650,270,148,(x,y,w,h)=>rink(x,y,w,h,u,2))}${clock(540,724,6,2)}`}
+function tableSide(cx,top,len){const x0=cx-len/2;return `<g ${F}><path d="M${x0+20} ${top} L${x0+len-20} ${top} L${x0+len} ${top+22} L${x0} ${top+22}Z" fill="${FELT}"/>
+<rect x="${x0-8}" y="${top+20}" width="${len+16}" height="26" rx="6" fill="${RAIL}"/><rect x="${x0+14}" y="${top+46}" width="${len-28}" height="58" fill="#4a2c18"/>
+<rect x="${x0+30}" y="${top+100}" width="30" height="${1330-top-100}" fill="#3e2414"/><rect x="${x0+len-60}" y="${top+100}" width="30" height="${1330-top-100}" fill="#3e2414"/>
+<rect x="${cx-40}" y="${top+60}" width="80" height="26" rx="4" fill="#8a8f94"/><rect x="${cx-26}" y="${top+66}" width="52" height="8" fill="#2a2a2a"/></g>`}
+function lampSide(cx,y,glow=1){let sh='';for(const dx of [-150,0,150])sh+=`<path d="M${cx+dx-48} ${y+62} L${cx+dx+48} ${y+62} L${cx+dx+26} ${y+22} L${cx+dx-26} ${y+22}Z" fill="${FELTDK}"/><rect x="${cx+dx-50}" y="${y+60}" width="100" height="6" fill="${LAMP}"/>`;
+  let bulbs='';for(const dx of [-150,0,150])bulbs+=`<ellipse cx="${cx+dx}" cy="${y+68}" rx="18" ry="7" fill="#fff6d0"/>`;
+  return `<path d="M${cx-180} 610 L${cx-180} ${y} M${cx+180} 610 L${cx+180} ${y}" stroke="#1a1a1a" stroke-width="4"/>
+<path d="M${cx-230} ${y+66} L${cx+230} ${y+66} L${cx+290} ${y+290} L${cx-290} ${y+290}Z" fill="${LAMP}" opacity="${(.13*glow).toFixed(3)}"/>
+<g ${F}><rect x="${cx-220}" y="${y}" width="440" height="24" rx="6" fill="${RAIL}"/><rect x="${cx-220}" y="${y+18}" width="440" height="6" fill="${LAMP}"/>${sh}</g>${bulbs}`}
+// ---------- overhead table ----------
+const TB={x0:330,y0:600,x1:750,y1:1440},BR=11;
+const POCKETS=[[330,600],[750,600],[330,1020],[750,1020],[330,1440],[750,1440]];
+const BC={1:'#e3b21c',2:'#1f4596',3:'#c8261b',4:'#5b2a86',5:'#e0701e',6:'#0f4528',7:'#7a1e1e',8:'#151413'};
+function ball(x,y,n,s=1,op=1){if(s<=0.02)return'';const r=BR*s;let b;
+  if(n===0)b=`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="#f6f3ea"/>`;
+  else if(n<=8)b=`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${BC[n]}"/><circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r*.45)}" fill="#f6f3ea"/>${n===8?`<text x="${f1(x)}" y="${f1(y+r*.32)}" text-anchor="middle" font-family="Oswald" font-weight="700" font-size="${f1(r*.85)}" fill="#151413">8</text>`:''}`;
+  else b=`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="#f6f3ea"/><rect x="${f1(x-r)}" y="${f1(y-r*.5)}" width="${f1(2*r)}" height="${f1(r)}" fill="${BC[n-8]}"/><circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="none" stroke="#f6f3ea" stroke-width="${f1(r*.22)}"/>`;
+  return `<g opacity="${op}" filter="url(#ballsh)">${b}<circle cx="${f1(x-r*.35)}" cy="${f1(y-r*.4)}" r="${f1(r*.22)}" fill="#fff" opacity=".7"/></g>`}
+function tableTop(inner){let d='';for(const [px,py] of [[440,583],[540,583],[640,583],[440,1457],[540,1457],[640,1457],[313,760],[313,880],[313,1160],[313,1280],[767,760],[767,880],[767,1160],[767,1280]])d+=`<circle cx="${px}" cy="${py}" r="4" fill="${C.cream}"/>`;
+  return `<g ${F}><rect x="294" y="564" width="492" height="912" rx="22" fill="${RAIL}"/></g>
+<rect x="${TB.x0-10}" y="${TB.y0-10}" width="440" height="860" fill="${FELTDK}"/><rect x="${TB.x0}" y="${TB.y0}" width="420" height="840" fill="${FELT}"/>
+<circle cx="540" cy="1230" r="3" fill="#fff" opacity=".5"/><rect x="${TB.x0}" y="1230" width="420" height="1.5" fill="#fff" opacity=".15"/>
+${POCKETS.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="21" fill="#0d0d0d"/>`).join('')}${d}
+<ellipse cx="540" cy="1020" rx="260" ry="470" fill="${LAMP}" opacity=".07"/>${inner}`}
+function topPerson(x,y,ang,o,jump=0){const s=1.25+.16*jump,sk=o.skin||'#d9a27c',slv=shade(o.top,-.18);
+  const head=o.beanie?`<circle r="22" fill="${o.beanie}"/><circle r="13" fill="${shade(o.beanie,-.15)}"/><circle r="6" fill="${o.beanie}"/>`:o.hood?`<circle r="24" fill="${shade(o.top,-.12)}"/><circle r="15" fill="${o.hair}"/>`:`<circle r="21" fill="${o.hair}"/>`;
+  const armY=-8-jump*30;
+  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${ang}) scale(${s.toFixed(3)})"><g ${F}>
+<ellipse cx="-46" cy="${f1(armY)}" rx="13" ry="${f1(26+jump*14)}" fill="${slv}"/><ellipse cx="46" cy="${f1(armY)}" rx="13" ry="${f1(26+jump*14)}" fill="${slv}"/>
+${jump>.05?`<circle cx="-46" cy="${f1(armY-30-jump*10)}" r="11" fill="${sk}"/><circle cx="46" cy="${f1(armY-30-jump*10)}" r="11" fill="${sk}"/>`:''}
+<ellipse cx="0" cy="4" rx="52" ry="25" fill="${o.top}"/>${head}</g></g>`}
+function stick(cx,cy,dx,dy,gap){const tx=cx-dx*(BR+gap),ty=cy-dy*(BR+gap),bx=tx-dx*560,by=ty-dy*560,mx=tx-dx*280,my=ty-dy*280;
+  return `<g ${F}><path d="M${f1(tx)} ${f1(ty)} L${f1(bx)} ${f1(by)}" stroke="#3b2416" stroke-width="13" stroke-linecap="round"/><path d="M${f1(tx)} ${f1(ty)} L${f1(mx)} ${f1(my)}" stroke="#e8d3a8" stroke-width="8" stroke-linecap="round"/><circle cx="${f1(tx)}" cy="${f1(ty)}" r="4.5" fill="#4a7fc1"/></g>`}
+const lenP=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+function along(pts,s){let tot=0;for(let i=1;i<pts.length;i++)tot+=lenP(pts[i-1],pts[i]);let d=s*tot;for(let i=1;i<pts.length;i++){const L=lenP(pts[i-1],pts[i]);if(d<=L||i===pts.length-1){const k=L?clamp(d/L):1;return [lerp(pts[i-1][0],pts[i][0],k),lerp(pts[i-1][1],pts[i][1],k)]}d-=L}}
+function partial(pts,k){let tot=0;for(let i=1;i<pts.length;i++)tot+=lenP(pts[i-1],pts[i]);let d=k*tot,out=[pts[0]];for(let i=1;i<pts.length;i++){const L=lenP(pts[i-1],pts[i]);if(d>=L){out.push(pts[i]);d-=L}else{out.push([lerp(pts[i-1][0],pts[i][0],d/L),lerp(pts[i-1][1],pts[i][1],d/L)]);break}}return out}
+function plan(pts,k,op=1){if(k<=0||op<=0)return'';const q=partial(pts,k);let s=`<path d="M${q.map(p=>f1(p[0])+' '+f1(p[1])).join('L')}" fill="none" stroke="${C.red}" stroke-width="6" stroke-dasharray="16 12" stroke-linecap="round"/>`;
+  if(k>=1){const a=pts[pts.length-2],b=pts[pts.length-1],ang=Math.atan2(b[1]-a[1],b[0]-a[0]);for(const g of [-1,1]){const t=ang+Math.PI+g*.5;s+=`<path d="M${f1(b[0])} ${f1(b[1])} L${f1(b[0]+Math.cos(t)*26)} ${f1(b[1]+Math.sin(t)*26)}" ${MK}/>`}}
+  return `<g opacity="${op}">${s}</g>`}
+
+// bank-shot geometry (same shot in B and D)
+const CB0=[540,1300],OB=[640,900],RAILP=[739,842],POCK=[338,608],LIP=[347,619];
+const dO=(()=>{const v=[RAILP[0]-OB[0],RAILP[1]-OB[1]],L=Math.hypot(...v);return [v[0]/L,v[1]/L]})();
+const GHOST=[OB[0]-dO[0]*22,OB[1]-dO[1]*22];
+const dC=(()=>{const v=[GHOST[0]-CB0[0],GHOST[1]-CB0[1]],L=Math.hypot(...v);return [v[0]/L,v[1]/L]})();
+const CBAFTER=[GHOST[0]-dO[1]*-1*0-.504*70,GHOST[1]-.864*70];
+// shot state at local time u: {cue:[x,y], obj:[x,y], objScale, stickGap}
+function shot(u,T,end,hang){const st={};
+  const pull=prog(u,T-.75,.5),thrust=prog(u,T-.12,.12);st.gap=10+eOut(pull)*70*(1-eInOut(thrust));
+  if(u>=T)st.gap=-1;
+  st.cue=u<T?CB0:u<T+.25?along([CB0,GHOST],eOut(prog(u,T,.25))*0+prog(u,T,.25)):along([GHOST,CBAFTER],eOut(prog(u,T+.25,.55)));
+  const C0=T+.25,dur=end==='lip'?1.3:1.1;const k=prog(u,C0,dur);
+  const sObj=end==='lip'?1-Math.pow(1-k,3):1-Math.pow(1-k,2);
+  st.obj=along([OB,RAILP,end==='lip'?LIP:POCK],sObj);st.objS=1;
+  const arrive=C0+dur;
+  if(end==='lip'){if(u>arrive&&u<hang){st.obj=[LIP[0]+Math.sin(u*31)*1.2,LIP[1]+Math.cos(u*27)*1.2]}
+    if(u>=hang){const d=prog(u,hang,.22);st.obj=[lerp(LIP[0],330,d),lerp(LIP[1],600,d)];st.objS=1-d*.85}}
+  else if(u>=arrive){const d=prog(u,arrive,.2);st.obj=[lerp(POCK[0],330,d),lerp(POCK[1],600,d)];st.objS=1-d*.85}
+  st.arrive=arrive;return st}
+
+// ---------- scenes v2: break-and-run, finishing on the regular's bank; table-level POV shots ----------
+function ballR(x,y,r,n,spin=0){if(r<.6)return'';const base=n===0?'#f6f3ea':BC[n]||'#f6f3ea';
+  let b=`<ellipse cx="${f1(x)}" cy="${f1(y+r*.95)}" rx="${f1(r*1.05)}" ry="${f1(r*.22)}" fill="#000" opacity=".35"/><circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${base}"/>`;
+  if(n>0){const c=Math.cos(spin),dy=Math.sin(spin)*r*.72;if(c>0){const sr=r*.42;b+=`<ellipse cx="${f1(x)}" cy="${f1(y+dy)}" rx="${f1(sr)}" ry="${f1(sr*Math.max(c,.05))}" fill="#f6f3ea"/>`;
+    if(n===8)b+=`<text x="${f1(x)}" y="${f1(y+dy+sr*.42*c)}" text-anchor="middle" font-family="Oswald" font-weight="700" font-size="${f1(sr*1.25)}" fill="#151413" transform="translate(${f1(x)} ${f1(y+dy)}) scale(1 ${Math.max(c,.05).toFixed(3)}) translate(${f1(-x)} ${f1(-(y+dy))})">8</text>`}}
+  return b+`<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="url(#bshade)"/>`}
+
+// perspective on the felt: x lateral inches, d forward inches, h height above felt
+function persp(HZ,PH,PF){return (x,d,h=0)=>[540+x*PF/d,HZ+(PH-h)*PF/d]}
+function blurCrowd(HZ,u,list,up=0){let s='';list.forEach((p,i)=>{const o=[REG,EXTRA[0],EXTRA[1],EXTRA[2],EXTRA[3],NEW][p[3]%6];
+  s+=stand(p[0],p[1]+Math.sin(u*2+i)*2,p[2],{...o,armsUp:up*(.6+.4*((i*7)%3)/2)},u+i)});return `<g filter="url(#dof)">${s}</g>`}
+function plate(h){return `<g ${F}><path d="${tornRect(24,70,1032,h,91,8,30)}" fill="${C.ground}"/></g>`}
+
+function sceneA(u){const cam={z:.06*eInOut(clamp(u/4.4)),x:0,y:0};
+  let s=`<rect width="1080" height="1920" fill="${C.ground}"/>`;
+  s+=layer(.55,cam,roomWall(u));
+  s+=layer(.8,cam,lampSide(640,880)+stand(700,1330,.95,{...REG,cue:true,wave:eOut(prog(u,1.9,.3))},u)+tableSide(640,1170,560)+stand(470,1335,.9,EXTRA[0],u));
+  s+=layer(1.15,cam,stand(210,1880,2.0,NEW,u));
+  s+=headline(['WALKED IN','ALONE.'],u,.12,128,388);
+  if(u>.95)s+=`<text x="62" y="572" opacity="${clamp((u-.95)/.3)}" font-family="Oswald" font-weight="600" font-size="52" fill="${FELTDK}">…LEFT WITH A NICKNAME.</text>`;
+  const [rx,ry]=toScreen(.8,cam,780,1010);
+  const tg=tag(['THE REGULAR.'],1020,850,u-2.3,{align:'right',rot:2});
+  s+=arrow(tg.box.x+tg.box.w*.5,tg.box.y+tg.box.h+6,rx+20,ry-20,eOut(prog(u,2.5,.3)),.3);s+=tg.svg;
+  return s}
+
+function sceneB(u){const cam={z:.04*eInOut(clamp(u/6.4)),x:0,y:0};const T=2.0,st=shot(u,T,'pocket');
+  const others=[[420,700,12],[470,1120,3],[690,1250,14],[560,760,5],[380,1350,10]];
+  let inner=others.map(b=>ball(b[0],b[1],b[2])).join('')+ball(st.cue[0],st.cue[1],0)+ball(st.obj[0],st.obj[1],13,st.objS);
+  inner+=plan([CB0,GHOST],eOut(prog(u,.9,.35)),1-prog(u,T,.3))+plan([OB,RAILP,POCK],eOut(prog(u,1.15,.55)),1-prog(u,T+.6,.4));
+  if(u<T+.2)inner+=stick(CB0[0],CB0[1],dC[0],dC[1],Math.max(st.gap,0));
+  const people=topPerson(CB0[0]-dC[0]*470,CB0[1]-dC[1]*470,-12,REG)+topPerson(240,1180,90,NEW)+topPerson(850,1150,-90,EXTRA[1]);
+  let s=`<rect width="1080" height="1920" fill="${C.ground}"/>`+layer(.9,cam,tableTop(inner))+layer(1.1,cam,people);
+  s+=headline(["THE REGULAR'S",'BANK SHOT.'],u,.5,112,372);
+  const [rx,ry]=toScreen(.9,cam,RAILP[0]+12,RAILP[1]);
+  const t1=tag(['OFF THE','RAIL.'],1020,640,u-1.3,{align:'right',out:u-3.6,rot:2});
+  s+=arrow(t1.box.x+40,t1.box.y+t1.box.h+6,rx+6,ry-8,eOut(prog(u,1.5,.3)),-.3,1-clamp((u-3.6)/.3));s+=t1.svg;
+  s+=tag(['REMEMBER','THIS SHOT.'],1020,640,u-3.9,{align:'right',rot:-2}).svg;
+  return s}
+
+// break and run
+const RACKN=[1,9,2,10,8,3,11,4,12,5,13,6,14,7,15];
+const RACK=(()=>{const a=[];let i=0;for(let row=0;row<5;row++)for(let c=0;c<=row;c++)a.push({n:RACKN[i++],x:540+(c-row/2)*23,y:880-row*20});return a})();
+const RUN=(()=>{const R=rng(57);const spots=[];RACK.forEach((b,i)=>{let x,y,ok=0;
+  if(b.n===8){x=OB[0];y=OB[1]}else{for(let tries=0;tries<200&&!ok;tries++){x=360+R()*360;y=640+R()*760;ok=Math.hypot(x-OB[0],y-OB[1])>60&&Math.hypot(x-CB0[0],y-CB0[1])>60&&spots.every(s=>Math.hypot(s.x-x,s.y-y)>40)}}
+  spots.push({...b,dx:x,dy:y})});
+  const rest=spots.filter(s=>s.n!==8);rest.forEach((s,k)=>{let best=0,bd=1e9;POCKETS.forEach((p,j)=>{const d=Math.hypot(p[0]-s.dx,p[1]-s.dy);if(d<bd){bd=d;best=j}});s.pocket=POCKETS[best];
+    s.drop=k<2?2.45+k*.12:3.0+(k-2)*.235});return spots})();
+function sceneC(u){const cam={z:.04*eInOut(clamp(u/8)),x:0,y:0};const T=1.6;
+  const pull=prog(u,T-.7,.5),thrust=prog(u,T-.1,.1);const gap=10+eOut(pull)*80*(1-eInOut(thrust));
+  let cue=[...CB0];const sc=prog(u,T,.9);
+  // cue ball: up into rack, then hops to each next shot, finally back to CB0
+  if(u>=T&&u<T+.15)cue=[540,lerp(1300,900,u-T>0?(u-T)/.15:0)];
+  else if(u>=T+.15){cue=[540+Math.sin(sc*3)*60,lerp(900,1150,eOut(sc))];
+    const upcoming=RUN.filter(b=>b.n!==8&&b.drop>=2.9).sort((a,b)=>a.drop-b.drop);
+    for(const b of upcoming){if(u>b.drop-.2){const p=b.pocket,v=[b.dx-p[0],b.dy-p[1]],L=Math.hypot(...v);const spot=[b.dx+v[0]/L*48,b.dy+v[1]/L*48];cue=u<b.drop?[lerp(cue[0],spot[0],eOut(prog(u,b.drop-.2,.18))),lerp(cue[1],spot[1],eOut(prog(u,b.drop-.2,.18)))]:spot}}
+    if(u>5.9)cue=[lerp(cue[0],CB0[0],eInOut(prog(u,5.9,.5))),lerp(cue[1],CB0[1],eInOut(prog(u,5.9,.5)))]}
+  let inner='';let dropped=0;
+  for(const b of RUN){const k=b.drop?1:1;let x,y,s=1;const sk=eOut(clamp((u-T-.12)/.9));
+    x=lerp(b.x,b.dx,sk)+Math.sin(sk*3.14)*((b.n*13)%30-15);y=lerp(b.y,b.dy,sk);
+    if(b.n!==8&&u>=b.drop){const d=prog(u,b.drop,.22);x=lerp(b.dx,b.pocket[0],d);y=lerp(b.dy,b.pocket[1],d);s=1-d;dropped++}
+    if(s>0.02)inner+=ball(x,y,b.n,s)}
+  inner+=ball(cue[0],cue[1],0);
+  if(u<T+.15)inner+=stick(CB0[0],CB0[1],0,-1,Math.max(u>=T?-1:gap,0));
+  const seats=[[240,1180,90,0],[850,1150,-90,1],[855,700,-100,2],[230,820,80,3],[220,1400,70,4],[860,1420,-80,5],[250,620,100,6]];
+  const who=[REG,EXTRA[1],EXTRA[2],EXTRA[3],EXTRA[0],{...EXTRA[2],top:'#7a2e2e'},{...EXTRA[1],top:'#2c6e6a'}];
+  let ppl=topPerson(540,1770,0,NEW);const visible=2+Math.floor(dropped/2);
+  seats.forEach((p,i)=>{if(i<visible){const appear=i<2?1:eBack(clamp((u-(3.0+(i-2)*.47))/.3));if(appear>0.02)ppl+=`<g transform="translate(${p[0]} ${p[1]}) scale(${appear.toFixed(3)}) translate(${-p[0]} ${-p[1]})">${topPerson(p[0],p[1],p[2],who[i])}</g>`}});
+  let s=`<rect width="1080" height="1920" fill="${C.ground}"/>`+layer(.9,cam,tableTop(inner))+layer(1.1,cam,ppl);
+  s+=headline(['YOUR BREAK.'],u,.5,140,440);
+  s+=tag(['SOMETHING','CLICKED.'],1020,640,u-2.7,{align:'right',out:u-5.2,rot:2}).svg;
+  s+=tag(['ONE LEFT.'],1020,640,u-5.9,{align:'right',rot:-2,size:52}).svg;
+  return s}
+
+// POV 1: down the cue, cue ball close, the 8 ahead
+function scenePOV1(u){const p=persp(720,10,400);let s=`<rect width="1080" height="1920" fill="${C.wall}"/>`;
+  s+=`<ellipse cx="540" cy="560" rx="620" ry="380" fill="${LAMP}" opacity=".16"/>`;
+  s+=blurCrowd(720,u,[[150,840,.8,1],[330,850,.85,0],[760,845,.82,2],[930,840,.8,3],[560,830,.7,4]]);
+  // felt + rails
+  const fl=p(-25,70),fr=p(25,70),nl=p(-25,2.2),nr=p(25,2.2);
+  s+=`<path d="M${f1(fl[0])} ${f1(fl[1])} L${f1(fr[0])} ${f1(fr[1])} L${f1(nr[0])} ${f1(nr[1])} L${f1(nl[0])} ${f1(nl[1])}Z" fill="${FELT}"/><rect x="0" y="${f1(Math.min(nl[1],1920))}" width="1080" height="400" fill="${FELT}"/>`;
+  s+=`<rect x="${f1(fl[0]-20)}" y="${f1(fl[1]-16)}" width="${f1(fr[0]-fl[0]+40)}" height="10" fill="${RAIL}"/><rect x="${f1(fl[0]-10)}" y="${f1(fl[1]-7)}" width="${f1(fr[0]-fl[0]+20)}" height="7" fill="${FELTDK}"/>`;
+  for(const g of [-1,1]){const a=p(25*g,70),b=p(25*g,2.4),c=p(25*g,70,1.6),d=p(25*g,2.4,1.6),e=p(31*g,70,1.6),f=p(31*g,2.4,1.6);
+    s+=`<path d="M${f1(a[0])} ${f1(a[1])} L${f1(b[0])} ${f1(b[1])} L${f1(d[0])} ${f1(d[1])} L${f1(c[0])} ${f1(c[1])}Z" fill="${FELTDK}"/><path d="M${f1(c[0])} ${f1(c[1])} L${f1(d[0])} ${f1(d[1])} L${f1(f[0])} ${f1(f[1])} L${f1(e[0])} ${f1(e[1])}Z" fill="${RAIL}"/>`}
+  const pk=p(-25,70);s+=`<ellipse cx="${f1(pk[0])}" cy="${f1(pk[1]-4)}" rx="18" ry="6" fill="#0d0d0d"/>`;
+  s+=`<ellipse cx="540" cy="1100" rx="520" ry="300" fill="${LAMP}" opacity=".08"/>`;
+  // motion: strike at 2.5, cue ball to ghost by 3.2, then the 8 heads for the right rail
+  const T=2.5;let cd=6;if(u>T)cd=lerp(6,11.8,eOut(prog(u,T,.7)));
+  let e8=[1.6,14];if(u>T+.7){const k=eOut(prog(u,T+.7,1.6));e8=k<.45?[lerp(1.6,20,k/.45),lerp(14,34,k/.45)]:[lerp(20,-20,(k-.45)/.55),lerp(34,58,(k-.45)/.55)]}
+  const draw8=()=>{const q=p(e8[0],e8[1],1.125),r=1.125*400/e8[1];return ballR(q[0],q[1],r,8,u>T+.7?(u-T-.7)*9:0)};
+  const drawCue=()=>{const q=p(0,cd,1.125),r=1.125*400/cd;return ballR(q[0],q[1],r,0)};
+  s+=cd>e8[1]?drawCue()+draw8():draw8()+drawCue();
+  // cue stick coming up from the bottom
+  if(u<T+.15){const pull=prog(u,1.6,.6),th=prog(u,T-.12,.12);const td=4.8-eOut(pull)*1.2*(1-eInOut(th));const tip=p(0,td,1.125),butt=p(0,1.2,3.2);
+    s+=`<g ${F}><path d="M${f1(tip[0]-6)} ${f1(tip[1])} L${f1(tip[0]+6)} ${f1(tip[1])} L${f1(butt[0]+60)} ${f1(butt[1])} L${f1(butt[0]-60)} ${f1(butt[1])}Z" fill="#e8d3a8"/><rect x="${f1(tip[0]-7)}" y="${f1(tip[1]-4)}" width="14" height="10" fill="#4a7fc1"/></g>`}
+  s+=plate(430)+header()+headline(['ON THE 8.'],u,.15,140,440);
+  s+=tag(["THE REGULAR'S",'SHOT.'],1015,1180,u-.9,{align:'right',out:u-3.0,rot:2}).svg;
+  return s}
+// overhead: the 8 banks off the rail
+function sceneD2(u){const k=eOut(clamp(u/2.0)),o=along([OB,RAILP,POCK],.05+k*.75);
+  let inner=ball(CBAFTER[0],CBAFTER[1],0)+ball(o[0],o[1],8);
+  const seats=[[240,1180,90],[850,1150,-90],[855,700,-100],[230,820,80],[220,1400,70],[860,1420,-80],[250,620,100]];const who=[REG,EXTRA[1],EXTRA[2],EXTRA[3],EXTRA[0],{...EXTRA[2],top:'#7a2e2e'},{...EXTRA[1],top:'#2c6e6a'}];
+  let ppl=topPerson(CB0[0]-dC[0]*470,CB0[1]-dC[1]*470,-12,NEW);seats.forEach((p,i)=>ppl+=topPerson(p[0],p[1],p[2],who[i]));
+  const cam={z:.02+.04*u,x:0,y:0};
+  return `<rect width="1080" height="1920" fill="${C.ground}"/>`+layer(.9,cam,tableTop(inner))+layer(1.1,cam,ppl)+header()+headline(['ON THE 8.'],u,-1,140,440)}
+// POV 2: inside the pocket, the 8 rolls straight at the camera
+function scenePOV2(u){const HZ=1010,p=persp(HZ,1.7,400);let s=`<rect width="1080" height="1920" fill="${C.wall}"/>`;
+  s+=`<ellipse cx="540" cy="700" rx="640" ry="420" fill="${LAMP}" opacity=".18"/>`;
+  s+=blurCrowd(HZ,u,[[180,1000,.95,1],[380,985,1.0,0],[540,990,.9,5],[720,985,1.0,2],[910,1000,.95,3]]);
+  const fl=p(-25,90),fr=p(25,90);
+  s+=`<rect x="0" y="${f1(HZ-8)}" width="1080" height="14" fill="${RAIL}"/><rect x="0" y="${f1(fl[1])}" width="1080" height="${f1(1920-fl[1])}" fill="${FELT}"/>`;
+  s+=`<path d="M0 ${HZ+4} L1080 ${HZ+4} L1080 ${HZ+60} L0 ${HZ+60}Z" fill="#000" opacity=".12"/>`;
+  // pocket jaws framing the bottom corners
+  const k=clamp(u/1.9),d=lerp(34,1.0,1-Math.pow(1-k,1.6));
+  const q=p(Math.sin(u*1.3)*.4,d,1.125),r=1.125*400/d;
+  s+=ballR(q[0],q[1],r,8,(d-1.0)*.5);
+  s+=`<g ${F}><path fill-rule="evenodd" d="M-20 -20 H1100 V1940 H-20Z M-60 1180 a600 820 0 1 0 1200 0 a600 820 0 1 0 -1200 0Z" fill="#17110d" opacity=".93"/></g>`;
+  if(u>1.9)s+=`<rect width="1080" height="1920" fill="#0b0b0b" opacity="${clamp((u-1.9)/.08)}"/>`;
+  if(u<1.9)s+=plate(430)+header()+headline(['ON THE 8.'],u,-1,140,440);
+  return s}
+// overhead celebration
+function sceneD4(u){const jump=eOut(clamp(u/.25))*(1-eInOut(prog(u,1.8,.9))*.7);const sh=u<.5?(1-u/.5)*14:0;const cam={z:.05,x:Math.sin(u*47)*sh,y:Math.cos(u*39)*sh};
+  const seats=[[240,1180,90],[850,1150,-90],[855,700,-100],[230,820,80],[220,1400,70],[860,1420,-80],[250,620,100]];const who=[REG,EXTRA[1],EXTRA[2],EXTRA[3],EXTRA[0],{...EXTRA[2],top:'#7a2e2e'},{...EXTRA[1],top:'#2c6e6a'}];
+  let ppl=topPerson(CB0[0]-dC[0]*470,CB0[1]-dC[1]*470,-12,NEW,jump);seats.forEach((p,i)=>ppl+=topPerson(p[0],p[1],p[2],who[i],jump*(.8+.2*(i%2))));
+  let s=`<rect width="1080" height="1920" fill="${C.ground}"/>`+layer(.9,cam,tableTop(ball(CBAFTER[0],CBAFTER[1],0)))+layer(1.1,cam,ppl);
+  if(u<.35)s+=`<rect width="1080" height="1920" fill="#fff" opacity="${(.6*(1-u/.35)).toFixed(3)}"/>`;
+  s+=headline(["THAT'S GAME."],u,.05,140,440);
+  s+=tag(['THE WHOLE ROOM','SCREAMED.'],1020,640,u-.35,{align:'right',rot:2.5,size:48}).svg;
+  return s}
+function sceneE(u){const cam={z:.05*eInOut(clamp(u/4.6)),x:0,y:0};const up=eOut(prog(u,.3,.3))*(.7+.3*Math.sin(u*5));
+  let s=`<rect width="1080" height="1920" fill="${C.ground}"/>`;
+  s+=layer(.55,cam,roomWall(u+20));
+  s+=layer(.8,cam,lampSide(540,880)+stand(300,1330,.95,{...REG,cue:true},u)+stand(780,1330,.95,EXTRA[1],u)+stand(540,1335,1.0,{...NEW,armsUp:up},u)+stand(660,1330,.92,{...EXTRA[3],armsUp:up*.6},u)+tableSide(540,1170,600));
+  s+=headline(['MEET','THE CLOSER.'],u,.5,136,388);
+  const [nx,ny]=toScreen(.8,cam,560,980);
+  const tg=tag(['WALKED IN','AN HOUR AGO.'],1020,620,u-1.4,{align:'right',rot:2});
+  s+=arrow(tg.box.x+30,tg.box.y+tg.box.h+6,nx+30,ny-20,eOut(prog(u,1.6,.3)),.3);s+=tg.svg;
+  return s}
+function sceneF(u){const cam={z:.06*eInOut(clamp(u/4.8)),x:0,y:0};
+  let s=`<rect width="1080" height="1920" fill="${C.ground}"/>`;
+  s+=layer(.55,cam,roomWall(u+40));
+  s+=layer(.8,cam,lampSide(640,880)+stand(560,1335,.9,REG,u)+stand(720,1330,.98,{...NEW,cue:true,wave:eOut(prog(u,1.0,.3))},u)+tableSide(640,1170,560));
+  s+=layer(1.15,cam,stand(860,1880,2.0,STR,u));
+  s+=headline(['NEXT','WEDNESDAY.'],u,.5,128,388);
+  const [rx,ry]=toScreen(.8,cam,800,1010);
+  const tg=tag(["THE CLOSER'S","TURN TO WAVE."],60,830,u-1.4,{rot:-2});
+  s+=arrow(tg.box.x+tg.box.w*.7,tg.box.y+tg.box.h+6,rx-10,ry+10,eOut(prog(u,1.6,.3)),-.3);s+=tg.svg;
+  return s}
+function sceneG(u){const cam={z:.04*eInOut(clamp(u/6)),x:0,y:0};
+  let inner=`<path d="M468 786 L612 786 L540 910Z" fill="none" stroke="#e8d3a8" stroke-width="5" stroke-linejoin="round" opacity=".75"/>`+RACK.map(b=>ball(b.x,b.y,b.n)).join('')+ball(540,1300,0);
+  let s=`<rect width="1080" height="1920" fill="${C.ground}"/>`;
+  s+=`<g transform="translate(540 1080) scale(.8) translate(-540 -1020)">${layer(.9,cam,tableTop(inner))}</g>`;
+  s+=headline(['COME ALONE.'],u,.5,136,420);
+  if(u>.9)s+=`<text x="62" y="500" opacity="${clamp((u-.9)/.3)}" font-family="Oswald" font-weight="600" font-size="50" fill="${FELTDK}">LEAVE WITH A NICKNAME.</text>`;
+  if(u>1.4){const o=clamp((u-1.4)/.3);s+=`<g opacity="${o}"><text x="62" y="566" font-family="Barlow" font-weight="600" font-size="28" letter-spacing="4" fill="${C.ink}">POOL NIGHT · WEDNESDAYS FROM 6 PM</text>
+<text x="62" y="606" font-family="Barlow" font-weight="600" font-size="28" letter-spacing="4" fill="${C.muted}">WALK-INS WELCOME · NO SIGN-UP</text></g>`}
+  s+=tag(['NOTHING TO WIN','BUT THE GAME.'],1020,1180,u-2.0,{align:'right',size:40,rot:2}).svg;
+  return s}
+
+const L='POOL NIGHT · WEDNESDAYS';
+const SCENES=[{d:4.4,f:sceneA},{d:6.4,f:sceneB,label:L},{d:8.0,f:sceneC,label:L},{d:4.4,f:scenePOV1,label:'ONE LEFT'},{d:1.8,f:sceneD2,cut:1},{d:2.2,f:scenePOV2,cut:1},{d:3.0,f:sceneD4,cut:1},{d:4.6,f:sceneE,label:L},{d:4.8,f:sceneF,label:'ONE WEEK LATER'},{d:6.0,f:sceneG,label:L}];
+let acc=0;for(const sc of SCENES){sc.t0=acc;acc+=sc.d}
+const DURATION=acc;
+(function(){const S=i=>SCENES[i].t0;
+  cue(.05,'door');cue(.1,'wind');
+  cue(S(1)+2.0,'click');cue(S(1)+2.25,'clack');cue(S(1)+2.365,'rail');cue(S(1)+3.35,'drop');
+  cue(S(2)+1.6,'click');cue(S(2)+1.75,'break');for(const b of RUN)if(b.n!==8){if(b.drop>=2.9)cue(S(2)+b.drop-.05,'tap');cue(S(2)+b.drop+.18,'drop')}
+  cue(S(3)+2.5,'click');cue(S(3)+3.2,'clack');cue(S(4)+.55,'rail');cue(S(5)+.2,'roll');cue(S(5)+1.9,'drop');cue(S(6),'roar');
+  cue(S(7)+.3,'cheer');cue(S(8)+.05,'door');cue(S(8)+.1,'wind');
+  for(let j=1;j<SCENES.length;j++)if(!SCENES[j].cut)cue(S(j),'whoosh');
+  cue(S(9)+.3,'rack')})();
+function frameSVG(t){clipN=0;let i=SCENES.length-1;for(let j=0;j<SCENES.length;j++)if(t<SCENES[j].t0+SCENES[j].d){i=j;break}
+  const sc=SCENES[i];let s=sc.f(t-sc.t0);if(!/Pinyon/.test(s.slice(-2000)))s+=header();
+  for(let j=1;j<SCENES.length;j++){const b=SCENES[j].t0;if(!SCENES[j].cut&&t>b-.5&&t<b+.5)s+=wipe(t-(b-.5),SCENES[j].label)}
+  return s}
+window.renderFrame=t=>{document.getElementById('stage').innerHTML=frameSVG(t)};
+window.DURATION=DURATION;window.AUDIO=AUDIO;
+window.ready=(async()=>{await Promise.all([document.fonts.load('600 40px Oswald'),document.fonts.load('700 40px Oswald'),document.fonts.load('600 40px Barlow'),document.fonts.load('40px Pinyon')]);
+  const cv=document.createElement('canvas');cv.width=540;cv.height=960;const g=cv.getContext('2d');const im=g.createImageData(540,960);const r=rng(42);
+  for(let i=0;i<im.data.length;i+=4){const v=180+r()*75;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255}g.putImageData(im,0,0);
+  document.getElementById('grain').setAttribute('href',cv.toDataURL());window.renderFrame(0);return DURATION})();
+</script>
+</body></html>

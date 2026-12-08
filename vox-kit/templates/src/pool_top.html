@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Oswald;font-weight:600;src:url(node_modules/@fontsource/oswald/files/oswald-latin-600-normal.woff2)}
+@font-face{font-family:Oswald;font-weight:700;src:url(node_modules/@fontsource/oswald/files/oswald-latin-700-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:600;src:url(node_modules/@fontsource/barlow/files/barlow-latin-600-normal.woff2)}
+@font-face{font-family:Pinyon;font-weight:400;src:url(node_modules/@fontsource/pinyon-script/files/pinyon-script-latin-400-normal.woff2)}
+html,body{margin:0;background:#000;overflow:hidden}
+svg{display:block}
+</style></head>
+<body>
+<svg id="s" width="1080" height="1920" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <filter id="cut" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+    <feMorphology in="SourceAlpha" operator="dilate" radius="5" result="d"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="n"/>
+    <feDisplacementMap in="d" in2="n" scale="8" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+    <feFlood flood-color="#f7f2e8"/><feComposite in2="rough" operator="in" result="border"/>
+    <feGaussianBlur in="rough" stdDeviation="6" result="b"/><feOffset in="b" dx="4" dy="8" result="o"/>
+    <feFlood flood-color="#000" flood-opacity=".30"/><feComposite in2="o" operator="in" result="shadow"/>
+    <feMerge><feMergeNode in="shadow"/><feMergeNode in="border"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <filter id="cutlite" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b"/><feOffset in="b" dx="0" dy="8" result="o"/>
+    <feFlood flood-color="#000" flood-opacity=".28"/><feComposite in2="o" operator="in" result="shadow"/>
+    <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+</defs>
+<g id="stage"></g>
+<image id="grain" x="0" y="0" width="1080" height="1920" opacity=".11" style="mix-blend-mode:multiply" preserveAspectRatio="none"/>
+<text font-family="Oswald" font-weight="600" x="-999" y="-999">a</text>
+<text font-family="Oswald" font-weight="700" x="-999" y="-999">a</text>
+<text font-family="Barlow" font-weight="600" x="-999" y="-999">a</text>
+<text font-family="Pinyon" x="-999" y="-999">a</text>
+</svg>
