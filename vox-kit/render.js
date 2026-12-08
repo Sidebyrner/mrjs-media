@@ -4,7 +4,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const FPS = 30;
-const page_url = 'file://' + path.resolve(process.env.PAGE || 'templates/gameday-slate.html');
+const page_url = 'file://' + path.resolve(process.env.PAGE || 'templates/gameday-slate.html') + (process.env.QS || '');
 
 async function openPage(browser) {
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });

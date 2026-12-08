@@ -9,6 +9,7 @@ This copy was rebuilt in a cloud session because the original kit (probably in `
 | Path | What it is |
 |---|---|
 | `templates/gameday-slate.html` | Multi-game night (Dec 7 MNF slate). TVs click on → each time slot with tags → one big game with a touchdown shake → end card "PICK A TV." Game-day grey palette. Edit the scene functions and tag text. 30.8 s. |
+| `templates/quick-hits.html` | Nightly "what's on at J's" Quick Hits (Dec 8 build). Two hooks: the default is A, and `QS='?hook=b'` selects B. Render with `QS='?hook=b' PAGE=templates/quick-hits.html PREFIX=qhb_ node render.js video 4`. Audio: `python3 audio/quickhits_audio.py 29.9 out/bed.wav <click time: 2.05 for A, 0.35 for B>`. Test plan in `TRIAL-REELS.md`. 29.9 s. |
 | `templates/pool-night-closer.html` | Wednesday pool night story, "The Closer". Hook → the regular's bank shot → break and run → table-level POV down the cue → overhead bank → pocket-cam POV → "THAT'S GAME." → nickname → next Wednesday → end card. Pool palette. 45.6 s. |
 | `templates/src/` | The pool page's source pieces: `pool_top.html` (SVG defs and filters), `pool_base.js` (core helpers: tags, marker notes, camera, wipes, TVs, bar set), `pool_keep.js` (pool palette, standing people, overhead table, balls, bank-shot geometry), `pool_scenes2.js` (the scenes). Edit these, then re-assemble the page (see below). |
 | `render.js` | `PAGE=<page> node render.js preview 2.5,10,30` writes stills to `out/`. `PAGE=<page> PREFIX=x_ node render.js video 4` renders 4 parallel parts and writes `out/x_list.txt`. |
